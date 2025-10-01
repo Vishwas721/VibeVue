@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Image Editor 🎨</title>
+
+  <!-- Google Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="editor">
+    <aside class="controls">
+      <h1>Image Editor 🎨</h1>
+
+      <section class="control-block">
+        <label for="image-loader" class="label-file">Upload Image</label>
+        <input type="file" id="image-loader" accept="image/*">
+      </section>
+
+      <section class="control-block">
+        <h2>Filters</h2>
+        <div class="preset-buttons">
+          <button id="grayscale-btn" class="preset-btn">Grayscale</button>
+          <button id="sepia-btn" class="preset-btn">Sepia</button>
+          <button id="invert-btn" class="preset-btn">Invert</button>
+        </div>
+      </section>
+
+      <section class="control-block">
+        <h2>Adjustments</h2>
+        <label for="brightness-slider">Brightness <span id="brightness-val">100%</span></label>
+        <input type="range" id="brightness-slider" min="0" max="200" value="100">
+
+        <label for="contrast-slider">Contrast <span id="contrast-val">100%</span></label>
+        <input type="range" id="contrast-slider" min="0" max="200" value="100">
+
+        <label for="saturation-slider">Saturation <span id="saturation-val">100%</span></label>
+        <input type="range" id="saturation-slider" min="0" max="200" value="100">
+      </section>
+
+      <section class="control-block">
+        <h2>Add Text</h2>
+
+        <label for="text-input">Text</label>
+        <input type="text" id="text-input" placeholder="Type your text here">
+
+        <label for="font-select">Font</label>
+        <select id="font-select">
+          <option value="Poppins">Poppins</option>
+          <option value="Arial">Arial</option>
+          <option value="Georgia">Georgia</option>
+          <option value="Times New Roman">Times New Roman</option>
+          <option value="Courier New">Courier New</option>
+        </select>
+
+        <label for="font-size-input">Size (px)</label>
+        <input type="number" id="font-size-input" min="8" max="200" value="48">
+
+        <label for="color-input">Color</label>
+        <input type="color" id="color-input" value="#ffffff">
+
+        <button id="add-text-btn" class="action-btn">Add Text</button>
+      </section>
+
+      <section class="control-block actions">
+        <button id="reset-btn" class="action-btn secondary">Reset Image</button>
+        <button id="download-btn" class="action-btn primary">Download Image</button>
+      </section>
+
+      <footer class="small-note">
+        Tip: You can toggle presets; multiple presets can be active at once.
+      </footer>
+    </aside>
+
+    <main class="display">
+      <div class="canvas-wrap">
+        <canvas id="image-canvas" aria-label="Image editor canvas"></canvas>
+        <div class="placeholder" id="canvas-placeholder">Upload an image to start editing</div>
+      </div>
+    </main>
+  </div>
+
+  <script src="script.js" defer></script>
+</body>
+</html>

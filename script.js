@@ -31,6 +31,28 @@ const canvasPlaceholder = document.getElementById('canvas-placeholder');
 let originalImage = null; // Image object
 let isImageLoaded = false;
 
+// History for undo/redo
+let history = [];
+let redoStack = [];
+
+// Cropping state
+let isCropping = false;
+let cropStart = null;
+let cropRect = null; // {x,y,w,h}
+let isMouseDown = false;
+
+// Transform buttons
+const undoBtn = document.getElementById('undo-btn');
+const redoBtn = document.getElementById('redo-btn');
+const rotateLeftBtn = document.getElementById('rotate-left-btn');
+const rotateRightBtn = document.getElementById('rotate-right-btn');
+const flipHBtn = document.getElementById('flip-h-btn');
+const flipVBtn = document.getElementById('flip-v-btn');
+const cropBtn = document.getElementById('crop-btn');
+const confirmCropBtn = document.getElementById('confirm-crop-btn');
+const cancelCropBtn = document.getElementById('cancel-crop-btn');
+const formatSelect = document.getElementById('format-select');
+
 // ------- Image Loading (FileReader + Image object) -------
 imageLoader.addEventListener('change', handleImageUpload);
 
@@ -55,6 +77,9 @@ function handleImageUpload(e) {
       ctx.filter = 'none';
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  // Save initial state for undo
+  saveState();
 
       // Hide placeholder
       canvasPlaceholder.style.display = 'none';
@@ -107,6 +132,11 @@ function applyFilters() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(originalImage, 0, 0, canvas.width, canvas.height);
 
+  // After applying visual change, save a new state so undo can revert to it
+  // But don't save continuously for slider input (too chatty) — debounce by last user action.
+  // For simplicity we'll push state here; advanced optimization can debounce.
+  saveState();
+
   // After redrawing the image, keep ctx.filter for subsequent draws if desired,
   // but commonly we want text drawn without re-applying current image filters.
   // We leave ctx.filter as-is for now; when drawing text we'll temporarily set to 'none'.
@@ -123,6 +153,195 @@ function applyFilters() {
     btn.classList.toggle('active');
     applyFilters();
   });
+});
+
+// Undo/Redo logic
+function saveState() {
+  if (!isImageLoaded) return;
+  try {
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    history.push(imageData);
+    // Clear redo stack on new action
+    redoStack = [];
+    updateUndoRedoButtons();
+  } catch (err) {
+    console.warn('saveState failed', err);
+  }
+}
+
+function updateUndoRedoButtons() {
+  if (history.length > 1) {
+    undoBtn.disabled = false;
+    undoBtn.classList.remove('disabled');
+  } else {
+    undoBtn.disabled = true;
+    undoBtn.classList.add('disabled');
+  }
+
+  if (redoStack.length > 0) {
+    redoBtn.disabled = false;
+    redoBtn.classList.remove('disabled');
+  } else {
+    redoBtn.disabled = true;
+    redoBtn.classList.add('disabled');
+  }
+}
+
+undoBtn.addEventListener('click', () => {
+  if (history.length <= 1) return;
+  const last = history.pop();
+  redoStack.push(last);
+  const prev = history[history.length - 1];
+  if (prev) ctx.putImageData(prev, 0, 0);
+  updateUndoRedoButtons();
+});
+
+redoBtn.addEventListener('click', () => {
+  if (redoStack.length === 0) return;
+  const state = redoStack.pop();
+  history.push(state);
+  ctx.putImageData(state, 0, 0);
+  updateUndoRedoButtons();
+});
+
+// Transformations
+function rotate(degrees) {
+  if (!isImageLoaded) return;
+  // Create an offscreen canvas to hold rotated image
+  const radians = degrees * Math.PI / 180;
+  const off = document.createElement('canvas');
+  const offCtx = off.getContext('2d');
+
+  // For 90 or 270 degrees swap width/height
+  const newW = (Math.abs(Math.round(Math.cos(radians))) === 1) ? canvas.width : canvas.height;
+  const newH = (Math.abs(Math.round(Math.cos(radians))) === 1) ? canvas.height : canvas.width;
+  off.width = newW;
+  off.height = newH;
+
+  offCtx.save();
+  // Move to center
+  offCtx.translate(off.width / 2, off.height / 2);
+  offCtx.rotate(radians);
+  // Draw the current canvas content centered
+  offCtx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+  offCtx.restore();
+
+  // Resize main canvas and draw rotated content
+  canvas.width = off.width;
+  canvas.height = off.height;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(off,0,0);
+  // Save this state
+  saveState();
+}
+
+function flip(horizontal = true) {
+  if (!isImageLoaded) return;
+  const off = document.createElement('canvas');
+  const offCtx = off.getContext('2d');
+  off.width = canvas.width;
+  off.height = canvas.height;
+
+  offCtx.save();
+  // Translate to center and flip by scaling -1 in axis
+  offCtx.translate(off.width / 2, off.height / 2);
+  offCtx.scale(horizontal ? -1 : 1, horizontal ? 1 : -1);
+  offCtx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+  offCtx.restore();
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(off, 0, 0);
+  saveState();
+}
+
+rotateLeftBtn.addEventListener('click', () => rotate(-90));
+rotateRightBtn.addEventListener('click', () => rotate(90));
+flipHBtn.addEventListener('click', () => flip(true));
+flipVBtn.addEventListener('click', () => flip(false));
+
+// Cropping logic
+cropBtn.addEventListener('click', () => {
+  if (!isImageLoaded) return;
+  isCropping = true;
+  cropRect = null;
+  cropStart = null;
+  cropBtn.classList.add('active');
+  confirmCropBtn.classList.remove('hidden');
+  cancelCropBtn.classList.remove('hidden');
+});
+
+confirmCropBtn.addEventListener('click', () => {
+  if (!cropRect) return cancelCrop();
+  const {x,y,w,h} = cropRect;
+  // get the pixels and resize canvas
+  const imgData = ctx.getImageData(x, y, w, h);
+  canvas.width = w;
+  canvas.height = h;
+  ctx.putImageData(imgData, 0, 0);
+  // exit cropping
+  isCropping = false;
+  cropBtn.classList.remove('active');
+  confirmCropBtn.classList.add('hidden');
+  cancelCropBtn.classList.add('hidden');
+  cropRect = null;
+  saveState();
+});
+
+function cancelCrop() {
+  // redraw last saved state
+  if (history.length > 0) {
+    const last = history[history.length - 1];
+    canvas.width = last.width;
+    canvas.height = last.height;
+    ctx.putImageData(last, 0, 0);
+  }
+  isCropping = false;
+  cropBtn.classList.remove('active');
+  confirmCropBtn.classList.add('hidden');
+  cancelCropBtn.classList.add('hidden');
+  cropRect = null;
+}
+
+cancelCropBtn.addEventListener('click', cancelCrop);
+
+canvas.addEventListener('mousedown', (e) => {
+  if (!isCropping) return;
+  isMouseDown = true;
+  const rect = canvas.getBoundingClientRect();
+  cropStart = {x: Math.round(e.clientX - rect.left), y: Math.round(e.clientY - rect.top)};
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  if (!isCropping || !isMouseDown) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.round(e.clientX - rect.left);
+  const y = Math.round(e.clientY - rect.top);
+  const sx = Math.min(cropStart.x, x);
+  const sy = Math.min(cropStart.y, y);
+  const w = Math.abs(x - cropStart.x);
+  const h = Math.abs(y - cropStart.y);
+  // redraw current image from last saved state then draw overlay
+  if (history.length > 0) {
+    const last = history[history.length - 1];
+    ctx.putImageData(last, 0, 0);
+  }
+  // draw semi-transparent overlay
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  // clear selection area
+  ctx.clearRect(sx, sy, w, h);
+  // draw selection border
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(sx + 1, sy + 1, w - 2, h - 2);
+  ctx.restore();
+  cropRect = {x: sx, y: sy, w, h};
+});
+
+canvas.addEventListener('mouseup', (e) => {
+  if (!isCropping) return;
+  isMouseDown = false;
 });
 
 // ------- Text Overlay -------
@@ -205,13 +424,12 @@ downloadBtn.addEventListener('click', () => {
     return;
   }
 
-  // Convert canvas to data URL
-  const dataURL = canvas.toDataURL('image/png');
-
-  // Create a temporary anchor and click it to start download
+  const format = formatSelect.value === 'jpeg' ? 'image/jpeg' : 'image/png';
+  const ext = format === 'image/jpeg' ? 'jpg' : 'png';
+  const dataURL = canvas.toDataURL(format, format === 'image/jpeg' ? 0.92 : 1.0);
   const a = document.createElement('a');
   a.href = dataURL;
-  a.download = 'edited-image.png';
+  a.download = `edited-image.${ext}`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

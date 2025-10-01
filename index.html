@@ -15,6 +15,11 @@
     <aside class="controls">
       <h1>Image Editor 🎨</h1>
 
+      <div class="top-actions">
+        <button id="undo-btn" class="preset-btn disabled" disabled>Undo</button>
+        <button id="redo-btn" class="preset-btn disabled" disabled>Redo</button>
+      </div>
+
       <section class="control-block">
         <label for="image-loader" class="label-file">Upload Image</label>
         <input type="file" id="image-loader" accept="image/*">
@@ -65,9 +70,31 @@
         <button id="add-text-btn" class="action-btn">Add Text</button>
       </section>
 
+      <section class="control-block">
+        <h2>Transform</h2>
+        <div class="preset-buttons">
+          <button id="rotate-left-btn" class="preset-btn">Rotate Left ↺</button>
+          <button id="rotate-right-btn" class="preset-btn">Rotate Right ↻</button>
+          <button id="flip-h-btn" class="preset-btn">Flip Horizontal ↔</button>
+          <button id="flip-v-btn" class="preset-btn">Flip Vertical ↕</button>
+        </div>
+      </section>
+
+      <section class="control-block actions">
+        <button id="crop-btn" class="action-btn">Crop</button>
+        <button id="confirm-crop-btn" class="action-btn primary hidden">Confirm Crop</button>
+        <button id="cancel-crop-btn" class="action-btn secondary hidden">Cancel Crop</button>
+      </section>
+
       <section class="control-block actions">
         <button id="reset-btn" class="action-btn secondary">Reset Image</button>
-        <button id="download-btn" class="action-btn primary">Download Image</button>
+        <div class="download-group">
+          <select id="format-select">
+            <option value="png">PNG</option>
+            <option value="jpeg">JPG</option>
+          </select>
+          <button id="download-btn" class="action-btn primary">Download</button>
+        </div>
       </section>
 
       <footer class="small-note">
